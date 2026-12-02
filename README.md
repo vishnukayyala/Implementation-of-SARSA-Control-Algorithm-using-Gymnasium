@@ -8,14 +8,33 @@ To implement the **SARSA control algorithm** using the Gymnasium `FrozenLake-v1`
 
 ## Problem Statement
 
+Implement the SARSA (State-Action-Reward-State-Action) control algorithm in the Gymnasium FrozenLake-v1 environment. The objective is to train an agent to learn an optimal action-value function using an epsilon-greedy policy and reach the goal while avoiding holes.
 
+---
 
 ## Software Requirements
 
+- Python 3.x
+- Jupyter Notebook / Google Colab
+- NumPy
+- Matplotlib
+- Gymnasium
 
+--- 
 
 ## Environment Description
 
+The experiment uses the **FrozenLake-v1** environment from Gymnasium with a 4×4 grid.
+
+- **States:** 16
+- **Actions:** 4 (Left, Down, Right, Up)
+- **Initial state:** Top-left position
+- **Goal state:** Bottom-right position
+- **Reward:** 1 for reaching the goal and 0 otherwise
+- **Holes:** The agent receives no reward and the episode terminates when it falls into a hole.
+- **Transition:** The environment is configured as slippery, making the movement stochastic.
+
+The Q-table is initialized with a non-zero value of **0.5** for each state-action pair. SARSA then updates these values through interaction with the environment.
 
 
 ## Theory
@@ -74,62 +93,382 @@ $$
 ## Algorithm
 
 
+1. Initialize the FrozenLake environment and the Q-table with zeros.
+2. Set the learning rate `α`, discount factor `γ`, exploration rate `ε`, and number of episodes.
+3. Reset the environment and select the initial action using the ε-greedy policy.
+4. Execute the action and observe the next state and reward.
+5. Select the next action using the ε-greedy policy.
+6. Update the Q-value using the SARSA update rule:
+   
+   `Q(S,A) ← Q(S,A) + α[R + γQ(S',A') − Q(S,A)]`
+
+7. Set the next state and action as the current state and action.
+8. Repeat steps 4–7 until the episode reaches a terminal state.
+9. Decay `ε` after each episode to gradually reduce exploration.
+10. After training, extract the state-value function and learned policy from the Q-table.
+11. Display the final Q-table, estimated state-value function, and learned policy.
+
+
 ## Python Program
 
 ```python
 
+
+import gymnasium as gym
+import numpy as np
+import matplotlib.pyplot as plt
+
+
+# -------------------------------------------------
+# Create Custom FrozenLake Environment
+# -------------------------------------------------
+
+custom_map = [
+    "FFFD",
+    "FHFH",
+    "FFHF",
+    "SFFF"
+]
+
+env = gym.make(
+    "FrozenLake-v1",
+    desc=custom_map,
+    is_slippery=True
+)
+
+n_states = env.observation_space.n
+n_actions = env.action_space.n
+
+print("Custom FrozenLake Map:")
+
+for row in custom_map:
+    print(row)
+
+print("\nNumber of States:", n_states)
+print("Number of Actions:", n_actions)
+
+
+# -------------------------------------------------
+# Hyperparameters
+# -------------------------------------------------
+
+num_episodes = 10000
+max_steps_per_episode = 100
+
+alpha = 0.1          # Learning rate
+gamma = 0.99         # Discount factor
+
+epsilon = 1.0        # Initial exploration rate
+epsilon_min = 0.05
+epsilon_decay = 0.9995
+
+
+# -------------------------------------------------
+# Initialize Q-table
+# -------------------------------------------------
+
+initial_value = 0.5
+
+Q = np.full(
+    (n_states, n_actions),
+    initial_value,
+    dtype=float
+)
+
+print("\nInitial Q-table:")
+print(Q)
+
+print("\nInitial State-Value Function:")
+print(np.max(Q, axis=1))
+
+
+# -------------------------------------------------
+# Epsilon-Greedy Action Selection
+# -------------------------------------------------
+
+def epsilon_greedy_action(state, epsilon):
+    """
+    Selects an action using epsilon-greedy strategy.
+    """
+
+    # Exploration
+    if np.random.random() < epsilon:
+        return env.action_space.sample()
+
+    # Exploitation
+    max_q = np.max(Q[state])
+
+    # Select randomly among equally good actions
+    best_actions = np.flatnonzero(
+        Q[state] == max_q
+    )
+
+    return np.random.choice(best_actions)
+
+
 # -------------------------------------------------
 # SARSA Training
 # -------------------------------------------------
-# Write your code here
+
+episode_rewards = []
+
+for episode in range(num_episodes):
+
+    # Reset environment
+    state, info = env.reset()
+
+    # Select initial action
+    action = epsilon_greedy_action(
+        state,
+        epsilon
+    )
+
+    total_reward = 0
+
+    for step in range(max_steps_per_episode):
+
+        # Take action
+        next_state, reward, terminated, truncated, info = env.step(action)
+
+        total_reward += reward
+
+        # -------------------------------------------------
+        # Terminal State
+        # -------------------------------------------------
+
+        if terminated or truncated:
+
+            # For terminal states:
+            # Q(s,a) <- Q(s,a) + alpha[R - Q(s,a)]
+
+            td_target = reward
+
+            td_error = (
+                td_target
+                - Q[state, action]
+            )
+
+            Q[state, action] += (
+                alpha * td_error
+            )
+
+            break
+
+        # -------------------------------------------------
+        # Select Next Action
+        # -------------------------------------------------
+
+        next_action = epsilon_greedy_action(
+            next_state,
+            epsilon
+        )
+
+        # -------------------------------------------------
+        # SARSA Update
+        # -------------------------------------------------
+
+        td_target = (
+            reward
+            + gamma * Q[next_state, next_action]
+        )
+
+        td_error = (
+            td_target
+            - Q[state, action]
+        )
+
+        Q[state, action] += (
+            alpha * td_error
+        )
+
+        # Move to next state and action
+        state = next_state
+        action = next_action
+
+    # Store episode reward
+    episode_rewards.append(total_reward)
+
+    # -------------------------------------------------
+    # Variable Epsilon Decay
+    # -------------------------------------------------
+
+    epsilon = max(
+        epsilon_min,
+        epsilon * epsilon_decay
+    )
 
 
+# -------------------------------------------------
+# Extract State Values and Learned Policy
+# -------------------------------------------------
+
+state_values = np.max(
+    Q,
+    axis=1
+)
+
+learned_policy = np.argmax(
+    Q,
+    axis=1
+)
 
 
+# -------------------------------------------------
+# Display Functions
+# -------------------------------------------------
+
+def print_value_function(values):
+
+    print("\nEstimated State-Value Function:")
+
+    print(
+        np.round(
+            values.reshape(4, 4),
+            3
+        )
+    )
+
+
+def print_policy(policy):
+
+    action_symbols = {
+        0: "L",
+        1: "D",
+        2: "R",
+        3: "U"
+    }
+
+    policy_grid = np.array(
+        [
+            action_symbols[action]
+            for action in policy
+        ]
+    ).reshape(4, 4)
+
+    print("\nLearned Policy:")
+
+    print(policy_grid)
+
+
+# -------------------------------------------------
+# Output
+# -------------------------------------------------
+
+print("\nFinal Q-table:")
+
+print(
+    np.round(
+        Q,
+        3
+    )
+)
+
+print_value_function(
+    state_values
+)
+
+print_policy(
+    learned_policy
+)
+
+
+# -------------------------------------------------
+# Average Reward
+# -------------------------------------------------
+
+average_reward = np.mean(
+    episode_rewards[-1000:]
+)
+
+print(
+    "\nAverage reward over last 1000 episodes:",
+    round(average_reward, 4)
+)
+
+print(
+    "Final Epsilon:",
+    round(epsilon, 4)
+)
+
+
+# -------------------------------------------------
+# Plot SARSA Learning Curve
+# -------------------------------------------------
+
+window = 100
+
+moving_average = np.convolve(
+    episode_rewards,
+    np.ones(window) / window,
+    mode="valid"
+)
+
+plt.figure(
+    figsize=(8, 5)
+)
+
+plt.plot(
+    moving_average,
+    linewidth=2
+)
+
+plt.xlabel(
+    "Episode"
+)
+
+plt.ylabel(
+    "Average Reward"
+)
+
+plt.title(
+    "SARSA Learning Curve - Custom FrozenLake"
+)
+
+plt.grid(
+    True
+)
+
+plt.show()
+
+
+# -------------------------------------------------
+# Close Environment
+# -------------------------------------------------
+
+env.close()
 ```
----
+
+
 
 ## Output
 
-```text
 Final Q-table:
-
-
-
+<img width="237" height="293" alt="image" src="https://github.com/user-attachments/assets/ac953d57-9ea7-4bdc-9a0e-9e03750c0197" />
 
 
 Estimated State-Value Function:
 
-
-
+<img width="242" height="100" alt="image" src="https://github.com/user-attachments/assets/b67558bf-f00c-4364-ad3f-8e6844380938" />
 
 
 Learned Policy:
-
-
-
+<img width="168" height="107" alt="image" src="https://github.com/user-attachments/assets/9cfd481b-f7a2-49d4-81a9-8323b2b014a4" />
 
 Average reward over last 1000 episodes: 
+<img width="352" height="66" alt="image" src="https://github.com/user-attachments/assets/e963479e-0d4f-4e30-8e5f-9ef139c5c11a" />
 
+Plot Learning Curve
+<img width="772" height="513" alt="image" src="https://github.com/user-attachments/assets/106a76ce-94ad-4b45-b48c-23a2e38a6e7a" />
 
-```
-
----
 
 ## Result
-```text
 
+The SARSA algorithm successfully learned an action-value function for the FrozenLake environment. The Q-table was updated through interaction with the environment using the SARSA update rule and an epsilon-greedy policy. The learned policy shows the preferred action for each state, while the state-value function represents the maximum learned value for each state.
 
-
-```
+The learning curve shows the improvement in the agent's performance over training episodes, with the average reward generally increasing as the agent learns a better policy.
 
 ---
 
 ## Inference
-```text
 
-
-
-```
----
-
+The experiment demonstrates that SARSA can learn an effective policy through on-policy reinforcement learning. By balancing exploration and exploitation using the epsilon-greedy strategy, the agent gradually learns actions that lead toward the goal while avoiding undesirable states. The use of a slippery FrozenLake environment also shows that SARSA can learn under stochastic state transitions.
